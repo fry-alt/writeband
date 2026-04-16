@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import {
+  type EssayCheckMode,
   essayCheckRequestSchema,
   essayCheckResponseSchema,
 } from "@/lib/ielts-schema";
@@ -26,6 +27,50 @@ function getClientIp(request: Request) {
   }
 
   return forwardedFor.split(",")[0]?.trim() || "unknown";
+}
+
+function buildInstructions(mode: EssayCheckMode) {
+  if (mode === "rewrite-band-8") {
+    return [
+      "You are an expert IELTS Writing Task 2 tutor and editor.",
+      "Rewrite the student's essay to an IELTS Band 8 level while preserving the student's original position and meaning.",
+      "Return strict JSON with the fields: band, task, coherence, vocab, grammar, mistakes, improved.",
+      "Set band to 8.",
+      "Use task, coherence, vocab, and grammar to briefly explain how the Band 8 rewrite improves the original draft.",
+      "Use mistakes as a short list of the main issues fixed in the original essay.",
+      "Use improved for the full Band 8 rewrite only.",
+    ].join(" ");
+  }
+
+  return [
+    "You are an experienced IELTS Writing Task 2 examiner.",
+    "Estimate the student's overall IELTS Writing band score using the official style of scoring.",
+    "Be honest, concise, and constructive.",
+    "Return strict JSON with the fields: band, task, coherence, vocab, grammar, mistakes, improved.",
+    "Use task, coherence, vocab, and grammar for concise criterion-based feedback.",
+    "Use mistakes as a short bullet-ready list of the most important issues in the essay.",
+    "Use improved for a polished improved version of the essay that keeps the same meaning and position whenever possible.",
+    "Use band scores between 0 and 9 and prefer half-band increments when appropriate.",
+  ].join(" ");
+}
+
+function buildPrompt(essay: string, mode: EssayCheckMode) {
+  if (mode === "rewrite-band-8") {
+    return [
+      "Rewrite this essay to Band 8 level.",
+      "Also explain the improvements in the structured fields.",
+      "",
+      "Essay:",
+      essay,
+    ].join("\n");
+  }
+
+  return [
+    "Evaluate the following IELTS Writing Task 2 essay and return the result in the required structured format.",
+    "",
+    "Essay:",
+    essay,
+  ].join("\n");
 }
 
 export async function POST(request: Request) {
@@ -79,6 +124,8 @@ export async function POST(request: Request) {
       );
     }
 
+    const mode = parsedBody.data.mode ?? "check";
+
     // Only successful, validated requests consume one free usage slot.
     requests[ip] = {
       count: requestEntry.count + 1,
@@ -88,22 +135,14 @@ export async function POST(request: Request) {
     const client = new OpenAI({ apiKey });
     const response = await client.responses.parse({
       model: process.env.OPENAI_MODEL ?? "gpt-4.1-mini",
-      instructions: [
-        "You are an experienced IELTS Writing Task 2 examiner.",
-        "Estimate the student's overall IELTS Writing band score using the official style of scoring.",
-        "Be honest, concise, and constructive.",
-        "Focus feedback on task response, coherence and cohesion, lexical resource, and grammatical range and accuracy.",
-        "Return one concrete next step the student should focus on next.",
-        "Rewrite the essay into a stronger, clearer version while keeping the student's original meaning and position whenever possible.",
-        "Use band scores between 0 and 9 and prefer half-band increments when appropriate.",
-      ].join(" "),
+      instructions: buildInstructions(mode),
       input: [
         {
           role: "user",
           content: [
             {
               type: "input_text",
-              text: `Evaluate the following IELTS Writing Task 2 essay and return the result in the required structured format.\n\nEssay:\n${parsedBody.data.essay}`,
+              text: buildPrompt(parsedBody.data.essay, mode),
             },
           ],
         },

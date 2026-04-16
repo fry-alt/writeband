@@ -18,6 +18,8 @@ const highlights = [
   },
 ];
 
+const trustItems = ["Based on IELTS scoring criteria", "Instant AI feedback"];
+
 export default function Home() {
   return (
     <div className="relative overflow-hidden">
@@ -77,6 +79,21 @@ export default function Home() {
               </div>
             </div>
           </div>
+        </section>
+
+        <section
+          aria-label="Trust elements"
+          className="mb-8 flex flex-wrap items-center justify-center gap-3 sm:mb-10"
+        >
+          {trustItems.map((item) => (
+            <div
+              key={item}
+              className="inline-flex items-center gap-2 rounded-full border border-slate-200/80 bg-white/90 px-4 py-2 text-sm text-slate-600 shadow-sm backdrop-blur"
+            >
+              <span className="h-2 w-2 rounded-full bg-blue-500" />
+              {item}
+            </div>
+          ))}
         </section>
 
         <section
